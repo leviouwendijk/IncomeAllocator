@@ -23,6 +23,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/swift-lco/Primitives.git", branch: "master"),
+        .package(url: "https://github.com/lco-langs/Frame.git", branch: "master"),
+        .package(url: "https://github.com/swift-lco/IO.git", branch: "master"),
+        .package(url: "https://github.com/swift-lco/Readers.git", branch: "master"),
         .package(url: "https://github.com/swift-langs/Parsers.git", branch: "master"),
         .package(url: "https://github.com/swift-lco/Arguments.git", branch: "master"),
         .package(url: "https://github.com/swift-lco/Terminal.git", branch: "master"),
@@ -34,6 +37,10 @@ let package = Package(
             dependencies: [
                 .product(name: "Primitives", package: "Primitives"),
                 .product(name: "Parsers", package: "Parsers"),
+                .product(name: "Frame", package: "Frame"),
+                .product(name: "Roots", package: "Frame"),
+                .product(name: "IO", package: "IO"),
+                .product(name: "Readers", package: "Readers"),
             ]
         ),
         .executableTarget(

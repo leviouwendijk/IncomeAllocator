@@ -2,7 +2,9 @@ import Foundation
 import Primitives
 
 /// How much of the income an allocation asks for.
-public enum Share: Sendable, Hashable, Codable {
+///
+/// Written as `.of_income(10)`, `.of_remainder(50)`, `.fixed(800)` or `.remainder`.
+public enum Share: Sendable, Hashable {
     /// A percentage of the whole income.
     case ofIncome(percent: Decimal)
     /// A percentage of what earlier allocations left over.
@@ -22,10 +24,66 @@ public enum Share: Sendable, Hashable, Codable {
     }
 }
 
-public enum AllocationError: Error, LocalizedError, Sendable, Equatable {
+extension Share: Codable {
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case of_income
+        case of_remainder
+        case fixed
+    }
+
+    private static let remainderName = "remainder"
+    private static let forms = "A share is .of_income(percent), .of_remainder(percent), .fixed(amount) or .remainder"
+
+    public init(
+        from decoder: Decoder
+    ) throws {
+        if let single = try? decoder.singleValueContainer(), let name = try? single.decode(String.self) {
+            guard name == Self.remainderName else {
+                throw DecodingError.dataCorruptedError(in: single, debugDescription: Self.forms)
+            }
+            self = .remainder
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let present = CodingKeys.allCases.filter(container.contains)
+        guard present.count == 1, let key = present.first else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: Self.forms)
+            )
+        }
+        let value = try container.decode(Decimal.self, forKey: key)
+        switch key {
+        case .of_income: self = .ofIncome(percent: value)
+        case .of_remainder: self = .ofRemainder(percent: value)
+        case .fixed: self = .fixed(value)
+        }
+    }
+
+    public func encode(
+        to encoder: Encoder
+    ) throws {
+        if self == .remainder {
+            var container = encoder.singleValueContainer()
+            try container.encode(Self.remainderName)
+            return
+        }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .ofIncome(let percent): try container.encode(percent, forKey: .of_income)
+        case .ofRemainder(let percent): try container.encode(percent, forKey: .of_remainder)
+        case .fixed(let amount): try container.encode(amount, forKey: .fixed)
+        case .remainder: break
+        }
+    }
+}
+
+public enum AllocationError: Error, LocalizedError, CustomStringConvertible, Sendable, Equatable {
     case percentOutOfRange(Account, Decimal)
     case negativeAmount(Account, Decimal)
     case floorAboveCap(Account, floor: Decimal, cap: Decimal)
+
+    /// The sentence, also where a decoder quotes the error.
+    public var description: String { errorDescription ?? "" }
 
     public var errorDescription: String? {
         switch self {
@@ -88,13 +146,6 @@ public struct Allocation: CodableInvariant, Sendable, Hashable {
         if let floor = raw.floor, let cap = raw.cap, floor > cap {
             throw .floorAboveCap(raw.account, floor: floor, cap: cap)
         }
-        self.raw = raw
-    }
-
-    /// For literal plans whose validity the tests assert.
-    init(
-        unchecked raw: Raw
-    ) {
         self.raw = raw
     }
 

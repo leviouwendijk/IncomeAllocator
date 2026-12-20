@@ -29,15 +29,15 @@ enum IncomeCommand: ArgumentCommand {
 
 enum IncomeCLIError: Error, LocalizedError {
     case missingIncome
-    case unknownPreset(String)
+    case unknownPreset(String, plans: AllocationPlans)
     case unknownAccount(Account, plan: AllocationPlan)
 
     var errorDescription: String? {
         switch self {
         case .missingIncome:
             return "Pass an income, e.g. `income allocate 2500`"
-        case .unknownPreset(let name):
-            let names = AllocationPlan.presets.map(\.name).joined(separator: ", ")
+        case .unknownPreset(let name, let plans):
+            let names = plans.plans.map(\.name).joined(separator: ", ")
             return "Unknown preset '\(name)'. Presets: \(names)"
         case .unknownAccount(let account, let plan):
             let names = plan.accounts.map(\.name).joined(separator: ", ")
@@ -101,21 +101,36 @@ struct CountValue: ArgumentValue, Hashable {
     static func raw(_ value: CountValue) -> String { "\(value.value)" }
 }
 
-struct PlanValue: ArgumentValue, Hashable {
-    let plan: AllocationPlan
+/// A plan's name, looked up in plans.frame when the command runs; nil is the default plan.
+struct PlanValue: ArgumentValue, ExpressibleByNilLiteral, Hashable {
+    let name: String?
+
+    init(_ name: String?) {
+        self.name = name
+    }
+
+    init(nilLiteral: ()) {
+        self.name = nil
+    }
 
     static var parser: AnyArgumentValueParser<PlanValue> {
-        .init { text in
-            guard let plan = AllocationPlan.named(text) else {
-                throw IncomeCLIError.unknownPreset(text)
-            }
-            return PlanValue(plan: plan)
-        }
+        .init { PlanValue($0) }
     }
 
     static var valueName: String { "preset" }
 
-    static func raw(_ value: PlanValue) -> String { value.plan.name }
+    static func raw(_ value: PlanValue) -> String { value.name ?? "" }
+
+    func plan() throws -> AllocationPlan {
+        let plans = try AllocationPlans.load()
+        guard let name else {
+            return plans.standard
+        }
+        guard let plan = plans.named(name) else {
+            throw IncomeCLIError.unknownPreset(name, plans: plans)
+        }
+        return plan
+    }
 }
 
 struct AccountValue: ArgumentValue, Hashable {

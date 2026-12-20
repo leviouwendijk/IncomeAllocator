@@ -37,7 +37,7 @@ enum LoanCommand: BoundArgumentCommand {
         @Opt("income", short: "i", help: "Lay the loan over this income's plan")
         var income: AmountValue
 
-        @Opt("preset", short: "p", default: PlanValue(plan: .defaults), help: "Preset used with --income")
+        @Opt("preset", short: "p", help: "Preset used with --income")
         var preset: PlanValue
 
         @Opt("balance", short: "b", help: "Current balance of the account you borrow from")
@@ -50,7 +50,7 @@ enum LoanCommand: BoundArgumentCommand {
         _ options: Options,
         invocation: ParsedInvocation
     ) async throws {
-        let plan = options.preset.plan
+        let plan = try options.preset.plan()
         let lender: Lender
         if let external = options.external {
             lender = .external(external)

@@ -1,5 +1,6 @@
 import Foundation
 import Income
+import Roots
 import TestFlows
 
 private func decimal(_ text: String) -> Decimal {
@@ -15,6 +16,48 @@ private func allocation(
     try Allocation(.init(account: account, share: share, floor: floor, cap: cap))
 }
 
+/// Plans made up for the tests, as plans.frame declares them.
+let samplePlans = """
+import Income;
+
+let plans: Plans = .{
+    .default = "full",
+    .plans = [
+        .{
+            .name = "two pots",
+            .allocations = [
+                .{ .account = "Savings", .share = .of_income(50) },
+                .{ .account = "Living Expenses", .share = .remainder },
+            ],
+        },
+        .{
+            .name = "full",
+            .allocations = [
+                .{ .account = "Savings", .share = .of_income(20) },
+                .{ .account = "Income Tax", .share = .of_income(30.5) },
+                .{ .account = "Charges", .share = .of_remainder(10) },
+                .{ .account = "Housing Expenses", .share = .fixed(900), .floor = 100, .cap = 900 },
+            ],
+        },
+    ],
+};
+"""
+
+let sampleFile = URL(fileURLWithPath: "/sample/plans.frame")
+
+/// Percentages only: leaves about 200 of 2500 free.
+let percentages = try! AllocationPlan(
+    .init(
+        name: "percentages",
+        allocations: [
+            allocation(.savings, .ofIncome(percent: 20)),
+            allocation(.incomeTax, .ofIncome(percent: 30)),
+            allocation(.charges, .ofRemainder(percent: 10)),
+            allocation(.housing, .ofIncome(percent: 37)),
+        ]
+    )
+)
+
 private func plan(_ allocations: [Allocation]) throws -> AllocationPlan {
     try AllocationPlan(.init(name: "test", allocations: allocations))
 }
@@ -22,27 +65,62 @@ private func plan(_ allocations: [Allocation]) throws -> AllocationPlan {
 extension IncomeTestFlowsSuite {
     static var presetsFlow: TestFlow {
         TestFlow("presets", tags: ["income", "presets"]) {
-            Step("every preset passes plan and allocation validation") {
-                for preset in AllocationPlan.presets {
-                    let checked = try AllocationPlan(preset.raw)
-                    try Expect.equal(checked, preset, "preset \(preset.name) is valid")
-                    for allocation in preset.allocations {
-                        _ = try Allocation(allocation.raw)
+            Step("plans.frame reads every kind of share, in order") {
+                let plans = try AllocationPlans.parse(samplePlans, file: sampleFile)
+                try Expect.equal(plans.plans.map(\.name), ["two pots", "full"], "file.order")
+                try Expect.equal(plans.standard.name, "full", "file.default")
+                try Expect.equal(
+                    plans.standard.allocations.map(\.share),
+                    [.ofIncome(percent: 20), .ofIncome(percent: decimal("30.5")), .ofRemainder(percent: 10), .fixed(900)],
+                    "file.shares"
+                )
+                try Expect.equal(plans.standard.allocation(for: .housing)?.cap, 900, "file.cap")
+                try Expect.equal(plans.plans[0].allocations[1].share, .remainder, "file.remainder")
+                try Expect.equal(plans.named("Two-Pots")?.name, "two pots", "named.loose")
+                try Expect.true(plans.named("nope") == nil, "named.unknown")
+            }
+
+            Step("the example in the missing-file message is a valid file") {
+                let plans = try AllocationPlans.parse(AllocationPlans.example, file: sampleFile)
+                try Expect.equal(plans.standard.name, "simple", "example.default")
+            }
+
+            Step("mistakes in plans.frame are reported where they are") {
+                func problem(_ from: String, _ to: String) -> String? {
+                    do {
+                        _ = try AllocationPlans.parse(samplePlans.replacingOccurrences(of: from, with: to), file: sampleFile)
+                        return nil
+                    } catch {
+                        return error.localizedDescription
                     }
+                }
+                let percent = problem(".of_income(20)", ".of_income(120)")
+                try Expect.true(percent?.contains("within 0...100") == true, "percent names the rule, got \(percent ?? "no error")")
+                try Expect.true(percent?.hasPrefix("/sample/plans.frame:") == true, "percent names the file, got \(percent ?? "no error")")
+                try Expect.true(problem(".of_income(20)", ".of_incme(20)")?.contains(".of_income(percent)") == true, "share lists the forms")
+                try Expect.true(problem(".default = \"full\"", ".default = \"half\"")?.contains("two pots, full") == true, "default lists the plans")
+                try Expect.true(problem(".name = \"full\"", ".name = \"Two Pots\"") != nil, "duplicate plan")
+                try Expect.true(problem(".cap = 900", ".cpa = 900")?.contains("cpa") == true, "unknown field")
+                try Expect.true(problem("let plans: Plans", "let other: Plans")?.contains("let plans: Plans") == true, "missing binding")
+            }
+
+            Step("a missing file says where to write one") {
+                let home = URL(fileURLWithPath: "/nonexistent-home", isDirectory: true)
+                let roots = RootSet(file: home, roots: [Root(name: Root.privateName, directory: home, writable: false)], problems: [])
+                do {
+                    _ = try AllocationPlans.load(roots: roots)
+                    try Expect.true(false, "a missing file is an error")
+                } catch let error as AllocationPlansFileError {
+                    try Expect.true(error.localizedDescription.contains("/nonexistent-home/.config/income/plans.frame"), "missing.path")
                 }
             }
 
-            Step("presets are found by loose name") {
-                try Expect.equal(AllocationPlan.named("Adaptation-A"), .adaptationA, "named.loose")
-                try Expect.true(AllocationPlan.named("nope") == nil, "named.unknown")
-            }
-
             Step("plans round-trip through JSON and decoding re-validates") {
-                let data = try JSONEncoder().encode(AllocationPlan.defaults)
+                let data = try JSONEncoder().encode(percentages)
                 let decoded = try JSONDecoder().decode(AllocationPlan.self, from: data)
-                try Expect.equal(decoded, .defaults, "codable.round-trip")
+                try Expect.equal(decoded, percentages, "codable.round-trip")
 
-                let invalid = Data(#"{"account":"Savings","share":{"ofIncome":{"percent":120}}}"#.utf8)
+                let invalid = Data(#"{"account":"Savings","share":{"of_income":120}}"#.utf8)
                 try Expect.throwsError("codable.invalid-percent") {
                     _ = try JSONDecoder().decode(Allocation.self, from: invalid)
                 }
@@ -52,11 +130,11 @@ extension IncomeTestFlowsSuite {
 
     static var distributionFlow: TestFlow {
         TestFlow("distribution", tags: ["income", "distribution"]) {
-            Step("defaults split income and remainder shares in order") {
-                let distribution = AllocationPlan.defaults.distribute(2500)
-                try Expect.equal(distribution.amount(for: .savings), 375, "savings 15% of income")
-                try Expect.equal(distribution.amount(for: .incomeTax), decimal("887.5"), "tax 35.5% of income")
-                try Expect.equal(distribution.amount(for: .charges), decimal("34.03125"), "charges 2.75% of remainder 1237.5")
+            Step("a plan splits income and remainder shares in order") {
+                let distribution = percentages.distribute(2500)
+                try Expect.equal(distribution.amount(for: .savings), 500, "savings 20% of income")
+                try Expect.equal(distribution.amount(for: .incomeTax), 750, "tax 30% of income")
+                try Expect.equal(distribution.amount(for: .charges), 125, "charges 10% of remainder 1250")
                 try Expect.equal(
                     distribution.distributed + distribution.unallocated,
                     2500,
@@ -94,14 +172,14 @@ extension IncomeTestFlowsSuite {
             }
 
             Step("missing accounts read as zero instead of crashing") {
-                let distribution = AllocationPlan.adaptationA.distribute(2500)
+                let distribution = try plan([allocation(.savings, .ofIncome(percent: 10))]).distribute(2500)
                 try Expect.equal(distribution.amount(for: .charges), 0, "missing.amount")
                 try Expect.equal(distribution.balance(of: .charges, after: 12), 0, "missing.balance")
                 try Expect.true(distribution.periodsToReach(1000, in: .charges) == nil, "missing.periods")
             }
 
             Step("zero income distributes nothing") {
-                let distribution = AllocationPlan.defaults.distribute(0)
+                let distribution = percentages.distribute(0)
                 try Expect.equal(distribution.distributed, 0, "zero.distributed")
                 try Expect.equal(distribution.percentDistributed, 0, "zero.percent")
             }
@@ -126,7 +204,7 @@ extension IncomeTestFlowsSuite {
                     allocation(.housing, .fixed(1000)),
                 ])
                 try Expect.equal(rent.minimumIncome(), 1250, "minimum.fixed")
-                try Expect.equal(AllocationPlan.defaults.minimumIncome(), 0, "minimum.percentages")
+                try Expect.equal(percentages.minimumIncome(), 0, "minimum.percentages")
 
                 let impossible = try plan([allocation(.housing, .fixed(10))])
                 try Expect.true(impossible.minimumIncome(limit: 5) == nil, "minimum.beyond-limit")
@@ -178,9 +256,9 @@ extension IncomeTestFlowsSuite {
             }
 
             Step("balances and gross targets follow the distribution") {
-                let distribution = AllocationPlan.defaults.distribute(2500)
-                try Expect.equal(distribution.balance(of: .savings, after: 12), 4500, "balance.linear")
-                try Expect.equal(distribution.balance(of: .savings, after: 2, starting: 100), 850, "balance.starting")
+                let distribution = percentages.distribute(2500)
+                try Expect.equal(distribution.balance(of: .savings, after: 12), 6000, "balance.linear")
+                try Expect.equal(distribution.balance(of: .savings, after: 2, starting: 100), 1100, "balance.starting")
                 try Expect.equal(distribution.periodsToReachGross(1_000_000), 400, "gross.periods")
             }
         }

@@ -65,7 +65,7 @@ private struct InputsPane: View {
                     problem: model.problem(model.incomeText, IncomeInput.amount)
                 )
                 Picker("Preset", selection: bindable.planName) {
-                    ForEach(AllocationPlan.presets) { plan in
+                    ForEach(model.plans.plans) { plan in
                         Text(plan.name).tag(plan.name)
                     }
                 }

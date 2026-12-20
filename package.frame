@@ -1,6 +1,12 @@
 import Executable;
 
-let package: Package = .{ .deploy = .{ .products = ["income"] } };
+let package: Package = .{
+    .deploy = .{ .products = ["income"] },
+    .distribute = .{
+        .products = ["income"],
+        .summary = "Income: divides an income over your accounts by plans you write in a .frame file",
+    },
+};
 
 // Future: deploy AllocatorMacOS as an .app bundle once sbm can bundle apps.
 // let package: Package = .{ .deploy = .{ .products = ["income", "AllocatorMacOS"] } };

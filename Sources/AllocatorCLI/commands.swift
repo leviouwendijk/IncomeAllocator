@@ -16,7 +16,7 @@ enum AllocateCommand: BoundArgumentCommand {
         @Arg("income", help: "Income per period: 2500, 2_500, 2.5k, € 2.500,00")
         var income: AmountValue
 
-        @Opt("preset", short: "p", default: PlanValue(plan: .defaults), help: "Allocation preset (see `income presets`)")
+        @Opt("preset", short: "p", help: "Allocation preset (see `income presets`)")
         var preset: PlanValue
 
         @Opts("compare", short: "c", take: .many, help: "More incomes to compare side by side")
@@ -32,7 +32,7 @@ enum AllocateCommand: BoundArgumentCommand {
         _ options: Options,
         invocation: ParsedInvocation
     ) async throws {
-        let plan = options.preset.plan
+        let plan = try options.preset.plan()
         let incomes = [try options.income.required()] + options.compare.compactMap(\.value)
         let distributions = incomes.map(plan.distribute)
 
@@ -105,9 +105,10 @@ enum PresetsCommand: BoundArgumentCommand {
         _ options: Options,
         invocation: ParsedInvocation
     ) async throws {
-        for (index, plan) in AllocationPlan.presets.enumerated() {
+        let plans = try AllocationPlans.load()
+        for (index, plan) in plans.plans.enumerated() {
             if index > 0 { print() }
-            let marker = plan == .defaults ? "  (default)".ansi(.dim) : ""
+            let marker = plan == plans.standard ? "  (default)".ansi(.dim) : ""
             print(plan.name.ansi(.bold) + marker)
             var table = TextTable([.right, .left, .left])
             for (position, allocation) in plan.allocations.enumerated() {
@@ -134,7 +135,7 @@ enum ProjectCommand: BoundArgumentCommand {
         @Arg("income", help: "Income per period")
         var income: AmountValue
 
-        @Opt("preset", short: "p", default: PlanValue(plan: .defaults), help: "Allocation preset")
+        @Opt("preset", short: "p", help: "Allocation preset")
         var preset: PlanValue
 
         @Opt("account", short: "a", default: AccountValue(account: .savings), help: "Account to project, e.g. savings, income-tax")
@@ -159,7 +160,7 @@ enum ProjectCommand: BoundArgumentCommand {
         _ options: Options,
         invocation: ParsedInvocation
     ) async throws {
-        let plan = options.preset.plan
+        let plan = try options.preset.plan()
         let distribution = plan.distribute(try options.income.required())
         let account = try options.account.resolved(in: plan)
         let perPeriod = distribution.amount(for: account)
@@ -229,7 +230,7 @@ enum CompoundCommand: BoundArgumentCommand {
         @Opt("income", short: "i", help: "Derive the monthly contribution from this income's allocation")
         var income: AmountValue
 
-        @Opt("preset", short: "p", default: PlanValue(plan: .defaults), help: "Preset used with --income")
+        @Opt("preset", short: "p", help: "Preset used with --income")
         var preset: PlanValue
 
         @Opt("account", short: "a", default: AccountValue(account: .savings), help: "Account used with --income")
@@ -254,7 +255,7 @@ enum CompoundCommand: BoundArgumentCommand {
         var monthly = options.monthly.value ?? 0
         var source = ""
         if options.monthly.value == nil, let income = options.income.value {
-            let plan = options.preset.plan
+            let plan = try options.preset.plan()
             let account = try options.account.resolved(in: plan)
             monthly = plan.distribute(income).amount(for: account)
             source = "  (\(account.name) of \(format.amount(income)), \(plan.name))".ansi(.dim)

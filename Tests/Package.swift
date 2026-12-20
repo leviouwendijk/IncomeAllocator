@@ -15,6 +15,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/swift-tooling/TestFlows.git", branch: "master"),
+        .package(url: "https://github.com/lco-langs/Frame.git", branch: "master"),
         .package(path: ".."),
     ],
     targets: [
@@ -22,6 +23,7 @@ let package = Package(
             name: "IncomeTestFlows",
             dependencies: [
                 .product(name: "Income", package: "IncomeAllocator"),
+                .product(name: "Roots", package: "Frame"),
                 .product(name: "TestFlows", package: "TestFlows"),
             ]
         ),

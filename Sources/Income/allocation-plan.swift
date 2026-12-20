@@ -1,10 +1,13 @@
 import Foundation
 import Primitives
 
-public enum AllocationPlanError: Error, LocalizedError, Sendable, Equatable {
+public enum AllocationPlanError: Error, LocalizedError, CustomStringConvertible, Sendable, Equatable {
     case emptyName
     case duplicateAccount(Account)
     case remainderNotLast(Account)
+
+    /// The sentence, also where a decoder quotes the error.
+    public var description: String { errorDescription ?? "" }
 
     public var errorDescription: String? {
         switch self {
@@ -55,12 +58,6 @@ public struct AllocationPlan: CodableInvariant, Sendable, Hashable, Identifiable
         self.raw = raw
     }
 
-    init(
-        unchecked raw: Raw
-    ) {
-        self.raw = raw
-    }
-
     public var id: String { raw.name }
     public var name: String { raw.name }
     public var allocations: [Allocation] { raw.allocations }
@@ -107,85 +104,5 @@ public struct AllocationPlan: CodableInvariant, Sendable, Hashable, Identifiable
         }
         let down = high.rounded(scale: 2, mode: .down)
         return distribute(down).shortfall == 0 ? down : high.rounded(scale: 2, mode: .up)
-    }
-}
-
-public extension AllocationPlan {
-    static func named(
-        _ name: String
-    ) -> AllocationPlan? {
-        let key = Account.key(name)
-        return presets.first { Account.key($0.name) == key }
-    }
-
-    static let presets: [AllocationPlan] = [
-        defaults,
-        previous,
-        adaptationA,
-        adaptationB,
-        adaptationC,
-    ]
-
-    static let defaults = plan("defaults", [
-        (.savings, .ofIncome(percent: 15)),
-        (.incomeTax, .ofIncome(percent: decimal("35.5"))),
-        (.charges, .ofRemainder(percent: decimal("2.75"))),
-        (.purchases, .ofRemainder(percent: decimal("14.5"))),
-        (.housing, .ofIncome(percent: 20)),
-        (.living, .ofIncome(percent: decimal("12.5"))),
-        (.municipal, .ofRemainder(percent: decimal("7.25"))),
-    ])
-
-    static let previous = plan("previous", [
-        (.savings, .ofIncome(percent: 10)),
-        (.incomeTax, .ofRemainder(percent: 20)),
-        (.charges, .ofRemainder(percent: 10)),
-    ])
-
-    static let adaptationA = plan("adaptation a", [
-        (.savings, .ofIncome(percent: 10)),
-        (.purchases, .ofIncome(percent: 20)),
-        (.living, .ofIncome(percent: 45)),
-        (.incomeTax, .ofIncome(percent: 15)),
-    ])
-
-    static let adaptationB = plan("adaptation b", [
-        (.savings, .ofIncome(percent: 15)),
-        (.incomeTax, .ofIncome(percent: decimal("35.5"))),
-        (.charges, .ofIncome(percent: decimal("1.36125"))),
-        (.purchases, .ofIncome(percent: decimal("6.98011875"))),
-        (.housing, .ofIncome(percent: 20)),
-        (.living, .ofIncome(percent: decimal("12.5"))),
-        (.municipal, .ofIncome(percent: decimal("0.627750765625"))),
-    ])
-
-    static let adaptationC = plan("adaptation c", [
-        (.savings, .ofIncome(percent: 15)),
-        (.incomeTax, .ofIncome(percent: 35)),
-        (.charges, .ofIncome(percent: 2)),
-        (.purchases, .ofIncome(percent: 5)),
-        (.housing, .ofIncome(percent: 20)),
-        (.living, .ofIncome(percent: 15)),
-        (.municipal, .ofIncome(percent: 1)),
-    ])
-
-    private static func plan(
-        _ name: String,
-        _ rules: [(Account, Share)]
-    ) -> AllocationPlan {
-        AllocationPlan(
-            unchecked: .init(
-                name: name,
-                allocations: rules.map { account, share in
-                    Allocation(unchecked: .init(account: account, share: share))
-                }
-            )
-        )
-    }
-
-    private static func decimal(
-        _ text: String
-    ) -> Decimal {
-        Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) ?? 0
     }
 }

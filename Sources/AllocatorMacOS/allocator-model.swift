@@ -10,8 +10,10 @@ import Observation
 @Observable
 @MainActor
 final class AllocatorModel {
+    let plans: AllocationPlans
+
     var incomeText = "2.500"
-    var planName = AllocationPlan.defaults.name
+    var planName: String
 
     var account: Account = .savings
     var targetText = "50.000"
@@ -27,10 +29,15 @@ final class AllocatorModel {
 
     let format = IncomeFormat.standard
 
+    init(plans: AllocationPlans) {
+        self.plans = plans
+        self.planName = plans.standard.name
+    }
+
     // MARK: allocation
 
     var plan: AllocationPlan {
-        AllocationPlan.named(planName) ?? .defaults
+        plans.named(planName) ?? plans.standard
     }
 
     var income: Decimal? {
