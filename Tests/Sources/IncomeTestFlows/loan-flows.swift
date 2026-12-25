@@ -3,8 +3,8 @@ import Income
 import TestFlows
 
 extension IncomeTestFlowsSuite {
-    static var loanFlow: TestFlow {
-        TestFlow("loan", tags: ["income", "loan"]) {
+    static var loanFlow: Test {
+        Test("loan", tags: ["income", "loan"]) {
             Step("an interest-free loan repays in equal parts") {
                 let loan = try Loan(.init(principal: 3000, months: 6))
                 try Expect.equal(loan.installment, 500, "installment")

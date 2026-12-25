@@ -63,8 +63,8 @@ private func plan(_ allocations: [Allocation]) throws -> AllocationPlan {
 }
 
 extension IncomeTestFlowsSuite {
-    static var presetsFlow: TestFlow {
-        TestFlow("presets", tags: ["income", "presets"]) {
+    static var presetsFlow: Test {
+        Test("presets", tags: ["income", "presets"]) {
             Step("plans.frame reads every kind of share, in order") {
                 let plans = try AllocationPlans.parse(samplePlans, file: sampleFile)
                 try Expect.equal(plans.plans.map(\.name), ["two pots", "full"], "file.order")
@@ -128,8 +128,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var distributionFlow: TestFlow {
-        TestFlow("distribution", tags: ["income", "distribution"]) {
+    static var distributionFlow: Test {
+        Test("distribution", tags: ["income", "distribution"]) {
             Step("a plan splits income and remainder shares in order") {
                 let distribution = percentages.distribute(2500)
                 try Expect.equal(distribution.amount(for: .savings), 500, "savings 20% of income")
@@ -186,8 +186,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var boundsFlow: TestFlow {
-        TestFlow("bounds", tags: ["income", "floor", "cap"]) {
+    static var boundsFlow: Test {
+        Test("bounds", tags: ["income", "floor", "cap"]) {
             Step("floors and caps bound a percentage") {
                 let bounded = try plan([
                     allocation(.savings, .ofIncome(percent: 10), floor: 300),
@@ -212,8 +212,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var planValidationFlow: TestFlow {
-        TestFlow("plan-validation", tags: ["income", "invariant"]) {
+    static var planValidationFlow: Test {
+        Test("plan-validation", tags: ["income", "invariant"]) {
             Step("allocations reject impossible rules") {
                 try Expect.throwsError("allocation.percent") {
                     _ = try allocation(.savings, .ofIncome(percent: 120))
@@ -246,8 +246,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var projectionFlow: TestFlow {
-        TestFlow("projection", tags: ["income", "projection"]) {
+    static var projectionFlow: Test {
+        Test("projection", tags: ["income", "projection"]) {
             Step("periods round up and handle edges") {
                 try Expect.equal(Projection.periods(toReach: 1000, perPeriod: 300), 4, "periods.round-up")
                 try Expect.equal(Projection.periods(toReach: 900, perPeriod: 300), 3, "periods.exact")
@@ -264,8 +264,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var compoundingFlow: TestFlow {
-        TestFlow("compounding", tags: ["income", "compounding"]) {
+    static var compoundingFlow: Test {
+        Test("compounding", tags: ["income", "compounding"]) {
             Step("monthly compounding of a principal") {
                 let result = Compounding(principal: 1000, annualRate: 12, years: 1).result()
                 let expected = decimal("1126.825030132")
@@ -289,8 +289,8 @@ extension IncomeTestFlowsSuite {
         }
     }
 
-    static var inputFlow: TestFlow {
-        TestFlow("input", tags: ["income", "input", "parsers"]) {
+    static var inputFlow: Test {
+        Test("input", tags: ["income", "input", "parsers"]) {
             Step("amounts, percentages and counts read as typed") {
                 try Expect.equal(try IncomeInput.amount("2_500"), 2500, "amount.underscore")
                 try Expect.equal(try IncomeInput.amount("€ 1.250,50"), decimal("1250.5"), "amount.euro")

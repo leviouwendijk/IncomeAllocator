@@ -3,16 +3,12 @@ import TestFlows
 @main
 enum IncomeTestFlowsMain {
     static func main() async {
-        await TestFlowCLI.run(
-            suite: IncomeTestFlowsSuite.self
-        )
+        await TestFlowCLI.run(IncomeTestFlowsSuite.suite)
     }
 }
 
-enum IncomeTestFlowsSuite: TestFlowRegistry {
-    static let title = "Income test flows"
-
-    static let flows: [TestFlow] = [
+enum IncomeTestFlowsSuite {
+    static let suite = TestSuite("income", title: "Income test flows", tests: [
         presetsFlow,
         distributionFlow,
         boundsFlow,
@@ -21,5 +17,5 @@ enum IncomeTestFlowsSuite: TestFlowRegistry {
         compoundingFlow,
         inputFlow,
         loanFlow,
-    ]
+    ])
 }
